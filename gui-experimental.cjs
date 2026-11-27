@@ -21,13 +21,18 @@ const STYLE_ID = "fla-style"
 const HIDE_DELAY = 160
 const SKIP_NAMES = [".git", "node_modules", ".DS_Store", "Thumbs.db"]
 
-const FsIpc = Ipc.define({
-  id: "file-link-actions.fs",
-  methods: {
-    // Schema.Any keeps the bridge schema-free; the payload is our own small shape.
-    list: { input: Schema.Any, output: Schema.Any },
-  },
-})
+let FsIpc
+try {
+  FsIpc = Ipc.define({
+    id: "file-link-actions.fs",
+    methods: {
+      // Schema.Any keeps the bridge schema-free; the payload is our own small shape.
+      list: { input: Schema.Any, output: Schema.Any },
+    },
+  })
+} catch {
+  FsIpc = undefined
+}
 
 function isZh(ctx) {
   try {
@@ -87,7 +92,7 @@ function rowInfo(row) {
     path,
     type,
     absolute: typeof dataset.absolute === "string" && dataset.absolute ? dataset.absolute : undefined,
-    expanded: row.getAttribute ? row.getAttribute("aria-expanded") : null,
+    expanded: row.getAttribute ? row.getAttribute("aria-expanded") || dataset.expanded || null : dataset.expanded || null,
   }
 }
 
@@ -152,6 +157,7 @@ async function directoryFromStorage() {
 /* ------------------------------------------------------------------ */
 
 function mainSetup(ctx) {
+  if (!FsIpc) return
   const fs = require("node:fs/promises")
   const path = require("node:path")
 
@@ -631,9 +637,9 @@ function windowSetup(ctx) {
     atButton.addEventListener("click", (event) => {
       event.preventDefault()
       event.stopPropagation()
-      const info = hover.info
+      const fresh = rowInfo(hover.row) || hover.info
       hideAt()
-      if (info) addToChat(info)
+      if (fresh) addToChat(fresh)
     })
     host.appendChild(atButton)
     return atButton
@@ -798,6 +804,7 @@ function windowSetup(ctx) {
   }
 
   async function fsList(root, rel) {
+    if (!FsIpc) throw new Error("fs bridge unavailable")
     const client = ctx.main(FsIpc)
     if (client && client.list) {
       const result = await client.list({ root: root, path: rel || "" })

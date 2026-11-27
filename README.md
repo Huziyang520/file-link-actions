@@ -45,7 +45,23 @@ OpenCode Desktop 的 GUI 插件（`./gui-experimental` 部分）。它给文件�
 
 ## 安装（二选一，装完重启 OpenCode Desktop）
 
-### 方式 A：自动发现目录（推荐）
+> 官方文档对「只有 GUI 部分」的本地插件给出的加载方式是写进**全局** `opencode.json(c)`；建议优先用方式 A。
+
+### 方式 A：写进全局配置（推荐）
+
+在 `%USERPROFILE%\.config\opencode\opencode.jsonc` 的 `plugins` 数组里加本目录的绝对路径：
+
+```jsonc
+{
+  "plugins": [
+    "D:/浏览器/Myprojects/opencode插件/file-link-actions"
+  ]
+}
+```
+
+路径可以写成 `D:/...` 或 `D:\\...`，也可以写 `file:///D:/...`。相对路径以配置文件所在目录为基准。保存后重启 OpenCode Desktop。
+
+### 方式 B：自动发现目录
 
 把本目录完整复制到：
 
@@ -60,7 +76,7 @@ OpenCode Desktop 的 GUI 插件（`./gui-experimental` 部分）。它给文件�
 %USERPROFILE%\.config\opencode\plugins\file-link-actions\package.json
 ```
 
-这样不需要改配置。OpenCode 会自动加载 `~/.config/opencode/plugins/` 下的插件目录。
+这样不需要改配置。OpenCode 会自动发现 `~/.config/opencode/plugins/` 下的插件目录；但 GUI 部分在某些版本里只从 `opencode.json(c)` 加载。若方式 B 装完 **Settings → Extensions → Plugins** 里看不到，请改用方式 A。
 
 也可以运行（**本仓库不会替你执行**）：
 
@@ -68,19 +84,7 @@ OpenCode Desktop 的 GUI 插件（`./gui-experimental` 部分）。它给文件�
 powershell -ExecutionPolicy Bypass -File .\tools\install.ps1
 ```
 
-### 方式 B：写进全局配置
-
-在 `%USERPROFILE%\.config\opencode\opencode.jsonc` 的 `plugins` 数组里加本目录的绝对路径：
-
-```jsonc
-{
-  "plugins": [
-    "D:/浏览器/Myprojects/opencode插件/file-link-actions"
-  ]
-}
-```
-
-相对路径以配置文件所在目录为基准。然后重启 OpenCode Desktop。
+它只做「复制到 `%USERPROFILE%\.config\opencode\plugins\file-link-actions`」，不会改配置。
 
 ### 确认加载
 
