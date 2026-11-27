@@ -197,7 +197,9 @@ function mainSetup(ctx) {
     return nodes
   }
 
-  ctx.provide(FsIpc, { list })
+  try {
+    ctx.provide(FsIpc, { list })
+  } catch {}
 }
 
 /* ------------------------------------------------------------------ */
@@ -576,6 +578,7 @@ function windowSetup(ctx) {
     event.preventDefault()
     event.stopPropagation()
     if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation()
+    hideAt()
     showMenu(info, event.clientX || 0, event.clientY || 0)
   }
 
@@ -695,6 +698,7 @@ function windowSetup(ctx) {
       clearTimeout(hover.hideTimer)
       hover.hideTimer = 0
     }
+    if (hover.row === row && atButton && atButton.style.display === "flex") return
     hover.row = row
     hover.info = info
     placeAt(row, info)
