@@ -41,7 +41,7 @@ OpenCode Desktop 的 GUI 插件（`./gui-experimental` 部分）。它给文件�
 - 文件 → `composer.attach({ type: "file", path })`
 - 文件夹 → `composer.insert("@目录/ ")`（插到光标处）
 
-在首页/草稿（没有 composer 上下文）时，退化为复制 `@路径` 并提示粘贴。
+在首页/草稿（没有 composer 上下文）时，先尝试聚焦输入框并用 DOM 插入 `@路径`；插入失败则退化为复制并提示粘贴。
 
 ## 安装（二选一，装完重启 OpenCode Desktop）
 

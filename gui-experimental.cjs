@@ -228,12 +228,11 @@ function windowSetup(ctx) {
   let menuState = { open: false, items: [], index: 0 }
   let drawerState = {
     root: "",
-    title: "",
+    local: true,
     expanded: new Set(),
     children: new Map(),
     loading: new Set(),
     error: new Map(),
-    scrollTop: 0,
   }
 
   /* ---------- shared small UI ---------- */
@@ -378,6 +377,26 @@ function windowSetup(ctx) {
     return joinPath(session.directory, info.path)
   }
 
+  function tryDomInsert(value) {
+    try {
+      if (ctx.commands && ctx.commands.run) ctx.commands.run("command.input.focus")
+      const active = doc.activeElement
+      if (!active) return false
+      if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+        const proto = active.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+        const descriptor = Object.getOwnPropertyDescriptor(proto, "value")
+        if (!descriptor || !descriptor.set) return false
+        descriptor.set.call(active, active.value + value)
+        active.dispatchEvent(new Event("input", { bubbles: true }))
+        return true
+      }
+      if (active.isContentEditable) {
+        return !!doc.execCommand("insertText", false, value)
+      }
+    } catch {}
+    return false
+  }
+
   async function addToChat(info) {
     const composer = currentComposer()
     if (composer) {
@@ -392,8 +411,12 @@ function windowSetup(ctx) {
         return true
       } catch {}
     }
-    const value = "@" + info.path.replace(/\/+$/, "") + (info.type === "folder" ? "/" : "")
-    const ok = await copyText(value)
+    const value = "@" + info.path.replace(/\/+$/, "") + (info.type === "folder" ? "/" : "") + " "
+    if (tryDomInsert(value)) {
+      toast(text("已插入路径", "Path inserted"), "success")
+      return true
+    }
+    const ok = await copyText(value.trim())
     toast(
       ok
         ? text("已复制路径，请粘贴到输入框", "Path copied — paste it into the composer")
@@ -839,15 +862,12 @@ function windowSetup(ctx) {
   }
 
   async function listChildren(root, rel) {
-    try {
-      return await fsList(root, rel)
-    } catch (first) {
+    if (drawerState.local) {
       try {
-        return await clientList(root, rel)
-      } catch (second) {
-        throw second || first
-      }
+        return await fsList(root, rel)
+      } catch {}
     }
+    return clientList(root, rel)
   }
 
   async function resolveRoot() {
@@ -991,6 +1011,9 @@ function windowSetup(ctx) {
   }
 
   async function loadRoot() {
+    const session = currentSession()
+    drawerState.local =
+      !session || !session.server || session.server.builtin === true || session.server.id === "sidecar"
     const root = drawerState.root
     if (!root) {
       const resolved = await resolveRoot()
