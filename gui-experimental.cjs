@@ -730,8 +730,8 @@ function windowSetup(ctx) {
     atButton.type = "button"
     atButton.className = "fla-at"
     atButton.textContent = "@"
-    atButton.title = text("添加到对话", "Add to chat")
-    atButton.setAttribute("aria-label", text("添加到对话", "Add to chat"))
+    atButton.title = text("插入到对话", "Insert into chat")
+    atButton.setAttribute("aria-label", text("插入到对话", "Insert into chat"))
     atButton.addEventListener("pointerdown", (event) => {
       event.preventDefault()
       event.stopPropagation()
@@ -748,7 +748,7 @@ function windowSetup(ctx) {
       event.stopPropagation()
       const fresh = rowInfo(hover.row) || hover.info
       hideAt()
-      if (fresh) addToChat(fresh)
+      if (fresh) insertPath(fresh)
     })
     host.appendChild(atButton)
     return atButton
@@ -894,9 +894,9 @@ function windowSetup(ctx) {
     const button = owner.createElement("span")
     button.className = "fla-inline-at"
     button.textContent = "@"
-    button.title = text("添加到对话", "Add to chat")
+    button.title = text("插入到对话", "Insert into chat")
     button.setAttribute("role", "button")
-    button.setAttribute("aria-label", text("添加到对话", "Add to chat"))
+    button.setAttribute("aria-label", text("插入到对话", "Insert into chat"))
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault()
       event.stopPropagation()
@@ -905,7 +905,7 @@ function windowSetup(ctx) {
       event.preventDefault()
       event.stopPropagation()
       const info = rowInfo(row)
-      if (info) addToChat(info)
+      if (info) insertPath(info)
     })
     try {
       row.appendChild(button)

@@ -349,7 +349,7 @@ window.dispatch("pointerover", {
   relatedTarget: null,
 })
 at.dispatch("click", { preventDefault: () => {}, stopPropagation: () => {}, target: at })
-assert.deepEqual(attached, [{ type: "file", path: "src/main.js" }], "file attached to the composer")
+assert.deepEqual(inserted, ["@src/components/ ", "@src/main.js "], "@ inserts relative paths for files and folders")
 
 /* drawer opens and lists the root through the fs bridge */
 fsHandler = async (input) => {
