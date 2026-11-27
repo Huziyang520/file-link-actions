@@ -312,11 +312,16 @@ window.dispatch("contextmenu", menuEvent)
 const menu = doc.body.children.find((child) => child.className === "fla-menu")
 assert.ok(menu, "context menu rendered")
 const items = menu.querySelectorAll(".fla-item")
-assert.equal(items.length, 5, "menu has 5 items (add, two copies, reveal, open)")
+assert.equal(items.length, 6, "menu has 6 items (add, insert, two copies, reveal, open)")
 
-/* click "copy relative path" (second item) */
+/* click "insert into chat" (second item) */
 items[1].click()
+assert.deepEqual(inserted, ["@src/main.js "], "relative path inserted into the composer")
+
+/* click "copy relative path" (third item) */
+items[2].click()
 assert.deepEqual(copied, ["src\\main.js"], "relative path copied with native separators")
+inserted.length = 0
 
 /* hover + click @ on a folder row */
 const folder = new HTMLElement("button")

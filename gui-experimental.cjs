@@ -273,6 +273,15 @@ function windowSetup(ctx) {
         box-shadow: 0 1px 4px rgba(0,0,0,.12);
       }
       .fla-at:hover { background: var(--v2-overlay-simple-overlay-hover, rgba(0,0,0,.06)); }
+      .fla-inline-at {
+        display: none; position: absolute; right: 30px; top: 50%; transform: translateY(-50%);
+        width: 20px; height: 20px; align-items: center; justify-content: center;
+        border-radius: 6px; border: 1px solid var(--v2-border-border-base, rgba(0,0,0,.14));
+        background: var(--v2-background-bg-base, #fff); color: var(--v2-text-text-base, #16161a);
+        font: 700 12px/1 var(--font-family-sans, system-ui, sans-serif);
+        cursor: pointer; z-index: 6; user-select: none;
+      }
+      [data-item-path]:hover > .fla-inline-at, .fla-inline-at:hover { display: flex; }
       .fla-drawer {
         position: fixed; top: 50px; right: 12px; bottom: 16px;
         width: min(350px, calc(100vw - 24px)); z-index: 2147482000;
@@ -360,6 +369,51 @@ function windowSetup(ctx) {
     }
   }
 
+  function cancelHide() {
+    if (hover.hideTimer) {
+      clearTimeout(hover.hideTimer)
+      hover.hideTimer = 0
+    }
+  }
+
+  function pointElement(x, y) {
+    let element
+    try {
+      element = doc.elementFromPoint(x, y)
+    } catch {
+      return undefined
+    }
+    for (let depth = 0; element && depth < 6; depth += 1) {
+      const root = element.shadowRoot
+      if (!root) break
+      let inner
+      try {
+        inner = root.elementFromPoint(x, y)
+      } catch {
+        break
+      }
+      if (!inner || inner === element) break
+      element = inner
+    }
+    return element
+  }
+
+  function rowAtPoint(x, y) {
+    const element = pointElement(x, y)
+    if (!element) return undefined
+    if (atButton && typeof atButton.contains === "function" && atButton.contains(element)) return { overButton: true }
+    let node = element
+    for (let depth = 0; node && depth < 30; depth += 1) {
+      if (node.dataset && node.dataset.itemPath) return { row: node }
+      node = node.parentNode || node.host || null
+    }
+    if (typeof element.closest === "function") {
+      const row = element.closest("[data-item-path]")
+      if (row) return { row }
+    }
+    return undefined
+  }
+
   function currentComposer() {
     try {
       const screen = ctx.screen.current()
@@ -424,6 +478,30 @@ function windowSetup(ctx) {
       ok ? "success" : "error",
     )
     return false
+  }
+
+  function insertPath(info) {
+    const value = "@" + info.path.replace(/\/+$/, "") + (info.type === "folder" ? "/" : "") + " "
+    const composer = currentComposer()
+    if (composer && composer.insert) {
+      try {
+        composer.insert(value)
+        if (composer.focus) composer.focus()
+        return
+      } catch {}
+    }
+    if (tryDomInsert(value)) {
+      toast(text("已插入路径", "Path inserted"), "success")
+      return
+    }
+    copyText(value.trim()).then((ok) => {
+      toast(
+        ok
+          ? text("已复制路径，请粘贴到输入框", "Path copied — paste it into the composer")
+          : text("无法写入输入框", "Could not write to the composer"),
+        ok ? "success" : "error",
+      )
+    })
   }
 
   async function copyRelative(info) {
@@ -545,6 +623,11 @@ function windowSetup(ctx) {
       icon: icon.at,
       primary: true,
       run: () => addToChat(info),
+    })
+    addMenuItem({
+      label: text("插入到对话", "Insert into chat"),
+      icon: icon.at,
+      run: () => insertPath(info),
     })
     addMenuItem({
       label: text("复制相对路径", "Copy relative path"),
@@ -709,22 +792,51 @@ function windowSetup(ctx) {
     button.title = text("添加 ", "Add ") + info.path
   }
 
-  function onPointerOver(event) {
-    if (menuState.open) return
-    const row = elementFromEvent(event)
+  function applyHoverRow(row) {
     const info = rowInfo(row)
     if (!info) {
       if (!hover.hideTimer) scheduleHide()
       return
     }
-    if (hover.hideTimer) {
-      clearTimeout(hover.hideTimer)
-      hover.hideTimer = 0
-    }
+    try {
+      if (row.querySelector && row.querySelector(".fla-inline-at")) {
+        hideAt()
+        return
+      }
+    } catch {}
+    cancelHide()
     if (hover.row === row && atButton && atButton.style.display === "flex") return
     hover.row = row
     hover.info = info
     placeAt(row, info)
+  }
+
+  function onPointerOver(event) {
+    if (menuState.open) return
+    applyHoverRow(elementFromEvent(event))
+  }
+
+  let moveFrame = 0
+
+  function onPointerMove(event) {
+    if (menuState.open) return
+    const x = event.clientX
+    const y = event.clientY
+    const apply = () => {
+      moveFrame = 0
+      const hit = rowAtPoint(x, y)
+      if (hit && hit.overButton) {
+        cancelHide()
+        return
+      }
+      applyHoverRow(hit ? hit.row : undefined)
+    }
+    if (typeof requestAnimationFrame !== "function") {
+      apply()
+      return
+    }
+    if (moveFrame) return
+    moveFrame = requestAnimationFrame(apply)
   }
 
   function onPointerOut(event) {
@@ -740,6 +852,142 @@ function windowSetup(ctx) {
       } catch {}
     }
     scheduleHide()
+  }
+
+  /* ---------- inline "@" on rows (shadow DOM safe) ---------- */
+
+  const inlineObservers = []
+  let inlineTimer = 0
+
+  function inlineCss() {
+    return `
+      .fla-inline-at {
+        display: none; position: absolute; right: 30px; top: 50%; transform: translateY(-50%);
+        width: 20px; height: 20px; align-items: center; justify-content: center;
+        border-radius: 6px; border: 1px solid var(--trees-border-color, var(--v2-border-border-base, rgba(0,0,0,.14)));
+        background: var(--trees-bg, var(--v2-background-bg-base, #fff));
+        color: var(--trees-fg, var(--v2-text-text-base, #16161a));
+        font: 700 12px/1 var(--font-family-sans, system-ui, sans-serif);
+        cursor: pointer; z-index: 6; user-select: none;
+      }
+      [data-item-path]:hover > .fla-inline-at, .fla-inline-at:hover { display: flex; }
+    `
+  }
+
+  function ensureInlineStyle(root, owner) {
+    try {
+      if (!root) return
+      if (root.querySelector && root.querySelector("style[data-fla-inline]")) return
+      const element = owner.createElement("style")
+      element.setAttribute("data-fla-inline", "")
+      element.textContent = inlineCss()
+      root.appendChild(element)
+    } catch {}
+  }
+
+  function addInlineAt(row) {
+    if (!row || typeof row.appendChild !== "function") return
+    try {
+      if (row.querySelector && row.querySelector(".fla-inline-at")) return
+    } catch {}
+    const owner = row.ownerDocument || doc
+    const button = owner.createElement("span")
+    button.className = "fla-inline-at"
+    button.textContent = "@"
+    button.title = text("添加到对话", "Add to chat")
+    button.setAttribute("role", "button")
+    button.setAttribute("aria-label", text("添加到对话", "Add to chat"))
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+    })
+    button.addEventListener("click", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const info = rowInfo(row)
+      if (info) addToChat(info)
+    })
+    try {
+      row.appendChild(button)
+    } catch {}
+  }
+
+  function watchRoot(root) {
+    if (!root || root.__flaWatched) return
+    root.__flaWatched = true
+    try {
+      const observer = new MutationObserver(() => scheduleInlineScan())
+      observer.observe(root, { childList: true, subtree: true })
+      inlineObservers.push(observer)
+    } catch {}
+  }
+
+  function scanDocument(targetDoc, depth) {
+    if (!targetDoc || depth > 2) return
+    ensureInlineStyle(targetDoc.head || targetDoc.documentElement, targetDoc)
+    try {
+      targetDoc.querySelectorAll("[data-item-path]").forEach(addInlineAt)
+    } catch {}
+    try {
+      targetDoc.querySelectorAll("file-tree-container").forEach((container) => {
+        const root = container.shadowRoot
+        if (!root) return
+        ensureInlineStyle(root, targetDoc)
+        try {
+          root.querySelectorAll("[data-item-path]").forEach(addInlineAt)
+        } catch {}
+        watchRoot(root)
+      })
+    } catch {}
+    try {
+      targetDoc.querySelectorAll("iframe").forEach((frame) => {
+        let inner
+        try {
+          inner = frame.contentDocument
+        } catch {
+          inner = undefined
+        }
+        if (inner) scanDocument(inner, depth + 1)
+      })
+    } catch {}
+  }
+
+  function removeInlineButtons() {
+    const removeIn = (targetDoc, depth) => {
+      if (!targetDoc || depth > 2) return
+      try {
+        targetDoc.querySelectorAll(".fla-inline-at").forEach((element) => element.remove())
+      } catch {}
+      try {
+        targetDoc.querySelectorAll("file-tree-container").forEach((container) => {
+          const root = container.shadowRoot
+          if (!root) return
+          root.querySelectorAll(".fla-inline-at").forEach((element) => element.remove())
+          const styleElement = root.querySelector("style[data-fla-inline]")
+          if (styleElement) styleElement.remove()
+        })
+      } catch {}
+      try {
+        targetDoc.querySelectorAll("iframe").forEach((frame) => {
+          let inner
+          try {
+            inner = frame.contentDocument
+          } catch {}
+          if (inner) removeIn(inner, depth + 1)
+        })
+      } catch {}
+    }
+    removeIn(doc, 0)
+  }
+
+  function scanInline() {
+    inlineTimer = 0
+    scanDocument(doc, 0)
+  }
+
+  function scheduleInlineScan() {
+    if (inlineTimer) return
+    inlineTimer = setTimeout(scanInline, 250)
   }
 
   /* ---------- drawer ---------- */
@@ -1076,6 +1324,7 @@ function windowSetup(ctx) {
   window.addEventListener("keydown", onMenuKeyDown, true)
   window.addEventListener("pointerdown", onPointerDown, true)
   window.addEventListener("pointerover", onPointerOver, true)
+  window.addEventListener("pointermove", onPointerMove, true)
   window.addEventListener("pointerout", onPointerOut, true)
 
   const onViewportChange = () => {
@@ -1085,11 +1334,35 @@ function windowSetup(ctx) {
   window.addEventListener("scroll", onViewportChange, true)
   window.addEventListener("resize", onViewportChange, true)
 
+  let bodyObserver
+  try {
+    bodyObserver = new MutationObserver(() => scheduleInlineScan())
+    bodyObserver.observe(host, { childList: true, subtree: true })
+  } catch {}
+  scheduleInlineScan()
+
   const cleanup = () => {
+    if (moveFrame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(moveFrame)
+    moveFrame = 0
+    if (inlineTimer) {
+      clearTimeout(inlineTimer)
+      inlineTimer = 0
+    }
+    try {
+      if (bodyObserver) bodyObserver.disconnect()
+    } catch {}
+    inlineObservers.forEach((observer) => {
+      try {
+        observer.disconnect()
+      } catch {}
+    })
+    inlineObservers.length = 0
+    removeInlineButtons()
     window.removeEventListener("contextmenu", onContextMenu, true)
     window.removeEventListener("keydown", onMenuKeyDown, true)
     window.removeEventListener("pointerdown", onPointerDown, true)
     window.removeEventListener("pointerover", onPointerOver, true)
+    window.removeEventListener("pointermove", onPointerMove, true)
     window.removeEventListener("pointerout", onPointerOut, true)
     window.removeEventListener("scroll", onViewportChange, true)
     window.removeEventListener("resize", onViewportChange, true)
