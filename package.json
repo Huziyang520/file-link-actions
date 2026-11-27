@@ -1,0 +1,10 @@
+{
+  "name": "file-link-actions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenCode Desktop GUI plugin: file-tree context menu, hover @ button, and a files sidebar that also works before the first message.",
+  "license": "MIT",
+  "files": [
+    "gui-experimental.cjs"
+  ]
+}
