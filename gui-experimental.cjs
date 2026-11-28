@@ -857,6 +857,7 @@ function windowSetup(ctx) {
   /* ---------- inline "@" on rows (shadow DOM safe) ---------- */
 
   const inlineObservers = []
+  const watchedDocs = new WeakSet()
   let inlineTimer = 0
 
   function inlineCss() {
@@ -925,6 +926,14 @@ function windowSetup(ctx) {
   function scanDocument(targetDoc, depth) {
     if (!targetDoc || depth > 2) return
     ensureInlineStyle(targetDoc.head || targetDoc.documentElement, targetDoc)
+    if (!watchedDocs.has(targetDoc)) {
+      watchedDocs.add(targetDoc)
+      try {
+        const observer = new MutationObserver(() => scheduleInlineScan())
+        observer.observe(targetDoc.body || targetDoc.documentElement, { childList: true, subtree: true })
+        inlineObservers.push(observer)
+      } catch {}
+    }
     try {
       targetDoc.querySelectorAll("[data-item-path]").forEach(addInlineAt)
     } catch {}
@@ -1122,9 +1131,6 @@ function windowSetup(ctx) {
     const session = currentSession()
     if (session && session.directory) return session.directory
 
-    const stored = await directoryFromStorage()
-    if (stored) return stored
-
     try {
       const project = ctx.client && ctx.client.project
       if (project && project.current) {
@@ -1139,6 +1145,9 @@ function windowSetup(ctx) {
         if (typeof directory === "string" && directory) return directory
       }
     } catch {}
+
+    const stored = await directoryFromStorage()
+    if (stored) return stored
 
     if (ctx.desktop && ctx.desktop.pick) {
       try {
@@ -1291,7 +1300,11 @@ function windowSetup(ctx) {
     const panel = ensureDrawer()
     panel.setAttribute("data-open", value ? "true" : "false")
     if (value) {
-      panel.__sub.textContent = displayPath(drawerState.root || "")
+      drawerState.root = ""
+      drawerState.expanded = new Set()
+      drawerState.children = new Map()
+      drawerState.error = new Map()
+      panel.__sub.textContent = ""
       loadRoot()
     }
   }
@@ -1340,6 +1353,7 @@ function windowSetup(ctx) {
     bodyObserver.observe(host, { childList: true, subtree: true })
   } catch {}
   scheduleInlineScan()
+  const inlineInterval = setInterval(scanInline, 1500)
 
   const cleanup = () => {
     if (moveFrame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(moveFrame)
@@ -1348,6 +1362,7 @@ function windowSetup(ctx) {
       clearTimeout(inlineTimer)
       inlineTimer = 0
     }
+    clearInterval(inlineInterval)
     try {
       if (bodyObserver) bodyObserver.disconnect()
     } catch {}
